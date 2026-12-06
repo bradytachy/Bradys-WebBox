@@ -1,0 +1,44 @@
+name: Check WebBox
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test downloads and the empty state
+        run: |
+          python3 -m unittest discover -s tests -v
+          node --check site.js
+      - name: Verify the public HTTPS deployment
+        shell: bash
+        run: |
+          getent ahostsv4 bradytachy.com | awk '{print $1}' | sort -u
+          for attempt in {1..18}; do
+            matches=true
+            for asset in index.html site.css site.js; do
+              if ! curl --fail --silent --show-error --connect-timeout 5 --max-time 12 \
+                  "https://bradytachy.com/$asset?revision=$GITHUB_SHA" -o "$RUNNER_TEMP/webbox-response" ||
+                  ! cmp -s "$asset" "$RUNNER_TEMP/webbox-response"; then
+                matches=false
+                break
+              fi
+            done
+            if [[ "$matches" == true ]]; then
+              echo "Verified the page, stylesheet and download script at https://bradytachy.com/"
+              exit 0
+            fi
+            echo "Waiting for the Pages deployment and TLS certificate (attempt $attempt)."
+            sleep 20
+          done
+          exit 1

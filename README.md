@@ -72,4 +72,4 @@ Use `curl -I https://download.bradytachy.com/download` to check file size, filen
 python3 -m unittest discover -s tests -v
 ```
 
-The tests cover archive extraction, single-file downloads, interrupted transfers, changed sources, and the empty state. Code is licensed under the [MIT License](LICENSE).
+The tests cover archive extraction, single-file downloads, interrupted transfers, changed sources, and the empty state. After a push to `main`, **Check WebBox** runs the tests and checks the public HTML, CSS and JavaScript over HTTPS against that revision. The same check can be run from the repository’s Actions tab. Code is licensed under the [MIT License](LICENSE).
