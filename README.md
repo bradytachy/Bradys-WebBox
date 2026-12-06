@@ -6,7 +6,11 @@ A one-button download page for [bradytachy.com](https://bradytachy.com/). GitHub
 
 ## Publish the page
 
-The static site is `index.html`, `site.css`, and `site.js`. It has no build step or third-party assets. In **Settings → Pages**, use **Deploy from a branch**, select `main` and `/ (root)`, and set the custom domain to `bradytachy.com`. The repository’s `CNAME` contains that hostname. Future pushes to the publishing branch update the page. [Repository Pages settings](https://github.com/bradytachy/Bradys-WebBox/settings/pages)
+The static site is `index.html`, `site.css`, and `site.js`. It has no build step or third-party assets. GitHub Pages already builds this repository from the root of `master`. The default development branch is `main`. The root `CNAME` contains `bradytachy.com`. After committing a website update on `main`, publish the same revision to both branches with the command below. GitHub starts the Pages deployment automatically. [Repository Pages settings](https://github.com/bradytachy/Bradys-WebBox/settings/pages) · [Deployment history](https://github.com/bradytachy/Bradys-WebBox/actions)
+
+```sh
+git push --atomic origin main:main main:master
+```
 
 For a domain purchased through iCloud, Cloudflare can reserve the root hostname for a parking page. If the DNS table shows a locked CNAME to `default-page.registrar.cloudflare.com`, open **Manage domains → bradytachy.com → Manage → Configuration → Landing Page** and select **Disable**. [Cloudflare’s iCloud domain guide](https://developers.cloudflare.com/registrar/account-options/icloud-domains/#disable-landing-page)
 
