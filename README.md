@@ -1,53 +1,71 @@
-# Brady's Web Box
+# Brady’s WebBox
 
-## About
+A one-button download page for [bradytachy.com](https://bradytachy.com/). GitHub Pages hosts the page. When a file is available, the recipient clicks **Download** and the Mac sends the bytes directly from `download.bradytachy.com`. The page remains available when the Mac is asleep or the source is empty.
 
-Brady's Web Box is designed to facilitate the hosting and downloading of large files, making it easier for external users to access these files without the need for credentials on various file-sharing websites. This project aims to streamline the process of sharing large files across the internet to individuals, focusing on simplicity and accessibility. This is done useing free methods only. 
+**The download source starts unset.** The initial page says **No file shared yet** and the button is disabled. A visitor cannot browse the Mac, upload files, or pick a server path.
 
-## Key Features
+## Publish the page
 
-- **Ease of Access**: Users can download files directly, without signing up or logging into any platform.
-- **Large File Support**: Optimized for large files, ranging anywhere from 1GB to 20GB in size.
-- **No Piracy**: Strictly intended for sharing personally owned software/content. This project does not support or condone piracy in any form.
+The static site is `index.html`, `site.css`, and `site.js`. It has no build step or third-party assets. In **Settings → Pages**, use **Deploy from a branch**, select `main` and `/ (root)`, and set the custom domain to `bradytachy.com`. The repository’s `CNAME` contains that hostname. Future pushes to the publishing branch update the page. [Repository Pages settings](https://github.com/bradytachy/Bradys-WebBox/settings/pages)
 
-## Usage
+For a domain purchased through iCloud, Cloudflare can reserve the root hostname for a parking page. If the DNS table shows a locked CNAME to `default-page.registrar.cloudflare.com`, open **Manage domains → bradytachy.com → Manage → Configuration → Landing Page** and select **Disable**. [Cloudflare’s iCloud domain guide](https://developers.cloudflare.com/registrar/account-options/icloud-domains/#disable-landing-page)
 
-To download a file from Brady's Web Box:
-1. Navigate to the hosted website.
-2. Browse through the available files.
-3. Click on the file you wish to download.
-4. Follow the prompts to initiate and complete the download.
+In Cloudflare DNS, use these website address records for the root domain. You can add them individually or use **Import** with [github-pages.zone](dns/github-pages.zone) and turn off proxying for imported records. Scope the edits to the apex website. IceMiceTV has its own hostname and iCloud Mail has separate MX, TXT and DKIM records.
 
-Please ensure you have a stable internet connection for downloading large files.
+| Type | Name | IPv4 address | Proxy |
+| --- | --- | --- | --- |
+| A | `@` | `185.199.108.153` | DNS only |
+| A | `@` | `185.199.109.153` | DNS only |
+| A | `@` | `185.199.110.153` | DNS only |
+| A | `@` | `185.199.111.153` | DNS only |
 
-## Contributing
+When GitHub’s domain check passes and the certificate is ready, enable **Enforce HTTPS**. Check `https://bradytachy.com/` from a phone on cellular. [GitHub’s custom-domain guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) · [Cloudflare DNS records](https://dash.cloudflare.com/?to=/:account/bradytachy.com/dns/records)
 
-Contributions are welcome! If you have suggestions to improve Brady's Web Box, please open an issue or submit a pull request.
+## Start the Mac download server
 
-## Disclaimer
+Use Python 3.9+ on the Mac. From the repository folder, run the launcher or double-click it in Finder.
 
-All files shared via Brady's Web Box are from personally owned software/content. By using this service, you agree to use the downloaded files in a manner consistent with their licenses and copyrights. This platform is not intended for the distribution of pirated material.
+```sh
+./Start-WebBox.command
+```
 
-## License
+Open `http://127.0.0.1:8767/` for the local preview. The launcher keeps the Mac awake during idle time while it runs. Keep the Mac powered, its lid open, and the launcher running when serving a download.
 
-MIT License
+To make the Mac reachable from outside the house, point a **DNS-only A record** named `download` to the router’s public IPv4 address. Forward TCP ports 80 and 443 to the Mac running Caddy. If an existing reverse proxy already owns those ports, add an HTTPS host rule there for `download.bradytachy.com` and send it to WebBox. The bundled setup runs Caddy and WebBox on the same Mac.
 
-Copyright (c) [2024] [bradytachy]
+```sh
+brew install caddy
+sudo "$(command -v caddy)" run --config "$PWD/Caddyfile" --adapter caddyfile
+```
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Run Caddy in a second Terminal window. It obtains and renews the HTTPS certificate. Direct hosting requires a reachable public address and inbound ports. Update the `download` record if your public address changes. The page’s source and the download hostname are independent. [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https) · [Cloudflare DNS-only records](https://developers.cloudflare.com/dns/proxy-status/)
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+## Choose the download later
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Stop the launcher with Control-C, then pass **one file or one folder**. You can drag a Finder item into Terminal to supply its full path. An existing archive, disk image, or other regular file keeps its original filename. A folder becomes one uncompressed `.tar` containing its visible files and subdirectories. Links, hidden entries, and special files are skipped. For an iCloud source, choose **Keep Downloaded** in Finder first.
+
+```sh
+./Start-WebBox.command "/absolute/path/to/the/item"
+```
+
+The same command without the macOS launcher is `python3 webbox.py "/absolute/path/to/the/item"`. A service manager can supply `WEBBOX_SOURCE` instead. Starting with neither a path nor that variable returns the site to its empty state. The next page load picks up the selection.
+
+## Large transfers
+
+WebBox sets the response length, streams 256 KiB at a time, and supports HTTP byte ranges. A folder uses a seekable tar index in memory. Even a resume near the end reads just the requested region from disk. The server creates no second archive and imposes no application-level file-size cap. Disk capacity, network uptime and the Mac’s upload speed determine what can be delivered. A recipient needs enough free space for the download and any extracted files.
+
+The button links to a specific version. Replacing the source gives it a new link. If the source changes during a transfer, reopen the page to get the current version. For a stable source, a terminal download can be resumed with the same versioned URL copied from the button.
+
+```sh
+curl --fail --location --continue-at - --output "collection.tar" "PASTE_THE_BUTTON_URL_HERE"
+```
+
+Use `curl -I https://download.bradytachy.com/download` to check file size, filename, ETag, and range support without transferring the file. With no source configured, `/status` returns `{"available": false}` and `/download` returns HTTP 503. [HTTP range requests](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests)
+
+## Development
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+The tests cover archive extraction, single-file downloads, interrupted transfers, changed sources, and the empty state. Code is licensed under the [MIT License](LICENSE).
