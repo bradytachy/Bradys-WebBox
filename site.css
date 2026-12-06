@@ -97,5 +97,4 @@ p { margin: .5rem 0 0; color: #c4d1c6; font-size: .92rem; }
 }
 .button[href]:hover { background: #d8eecb; }
 .button:focus-visible { outline: 3px solid #effae4; outline-offset: 4px; }
-.button[aria-disabled="true"] { color: #c0cabf; background: #334440; cursor: default; }
 .arrow { font-size: 1.35rem; line-height: 1; }

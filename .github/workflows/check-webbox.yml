@@ -7,6 +7,11 @@ on:
 
 permissions:
   contents: read
+  pages: read
+
+concurrency:
+  group: check-live-webbox
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -16,29 +21,55 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test downloads and the empty state
+      - name: Test downloads and offline fallback
         run: |
           python3 -m unittest discover -s tests -v
           node --check site.js
+      - name: Report the GitHub Pages domain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pages" --jq '{cname, status, https_enforced, https_certificate}'
+          getent ahostsv4 bradytachy.com | awk '{print $1}' | sort -u
+
+  live:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify the public HTTPS deployment
         shell: bash
         run: |
-          getent ahostsv4 bradytachy.com | awk '{print $1}' | sort -u
           for attempt in {1..18}; do
             matches=true
-            for asset in index.html site.css site.js; do
+            for asset in index.html site.css site.js downloads/360p-watermark.mp4; do
+              path="$asset"
+              if [[ "$asset" == "index.html" ]]; then path=""; fi
               if ! curl --fail --silent --show-error --connect-timeout 5 --max-time 12 \
-                  "https://bradytachy.com/$asset?revision=$GITHUB_SHA" -o "$RUNNER_TEMP/webbox-response" ||
+                  "https://bradytachy.com/$path?revision=$GITHUB_SHA" -o "$RUNNER_TEMP/webbox-response" ||
                   ! cmp -s "$asset" "$RUNNER_TEMP/webbox-response"; then
                 matches=false
                 break
               fi
             done
             if [[ "$matches" == true ]]; then
-              echo "Verified the page, stylesheet and download script at https://bradytachy.com/"
+              echo "Verified the page, assets and complete MP4 at https://bradytachy.com/"
               exit 0
             fi
             echo "Waiting for the Pages deployment and TLS certificate (attempt $attempt)."
             sleep 20
           done
           exit 1
+      - name: Open the public page in Chrome
+        run: |
+          google-chrome --headless --disable-gpu --hide-scrollbars --window-size=1100,720 \
+            --screenshot="$RUNNER_TEMP/webbox.png" https://bradytachy.com/
+      - name: Keep the browser preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: webbox-browser-preview
+          path: ${{ runner.temp }}/webbox.png
+          retention-days: 3

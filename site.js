@@ -28,9 +28,9 @@ async function showDownload() {
     meta.hidden = false;
     const link = document.getElementById("download");
     link.href = origin + "/download/" + file.version;
-    link.removeAttribute("aria-disabled");
+    link.download = file.name;
   } catch {
-    // The public page also works while the Mac is asleep or unconfigured.
+    // Keep the published video available when the Mac is offline.
   } finally {
     clearTimeout(timer);
   }

@@ -11,7 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from archive import build_download
-from webbox import Handler, Publication
+from webbox import Handler, Publication, ROOT, VIDEO_NAME, VIDEO_URL
 
 
 class QuietHandler(Handler):
@@ -47,11 +47,19 @@ class WebBoxTests(unittest.TestCase):
 
     def test_unset_and_missing_sources(self):
         self.source = Publication(None)
-        self.assertIn(b"No file shared yet", self.request("GET", "/")[2])
+        self.assertIn(('href=".' + VIDEO_URL + '" download').encode(), self.request("GET", "/")[2])
         self.assertEqual(json.loads(self.request("GET", "/status")[2]), {"available": False})
         self.assertEqual(self.request("GET", "/download")[0], 503)
         self.source = Publication(self.root / "missing")
         self.assertEqual(self.request("GET", "/status")[0], 503)
+
+    def test_published_video_stays_downloadable_without_a_mac_source(self):
+        self.source = Publication(None)
+        data = (ROOT / "downloads" / VIDEO_NAME).read_bytes()
+        status, headers, body = self.request("GET", VIDEO_URL)
+        self.assertEqual((status, body, int(headers["Content-Length"])), (200, data, len(data)))
+        self.assertIn(VIDEO_NAME, headers["Content-Disposition"])
+        self.assertEqual(self.request("GET", VIDEO_URL, {"Range": "bytes=-23"})[2], data[-23:])
 
     def test_archive_and_boundary_resume(self):
         nested = self.root / "system"

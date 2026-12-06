@@ -15,6 +15,8 @@ from archive import build_download, stamp
 
 DEFAULT_PORT = 8767
 ROOT = Path(__file__).parent
+VIDEO_NAME = "360p-watermark.mp4"
+VIDEO_URL = "/downloads/" + VIDEO_NAME
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/site.css": ("site.css", "text/css; charset=utf-8"),
@@ -165,6 +167,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.partition("?")[0]
+        if path == VIDEO_URL:
+            try:
+                item = build_download(ROOT / "downloads" / VIDEO_NAME)
+            except OSError:
+                self._message(404, "The published video is missing.")
+                return
+            self._download(item, None)
+            return
         if path in ASSETS:
             name, kind = ASSETS[path]
             body = (ROOT / name).read_bytes()
@@ -199,8 +209,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", nargs="?", default=os.environ.get("WEBBOX_SOURCE"),
-                        help="file or folder to share; defaults to unset")
+    parser.add_argument("source", nargs="?", default=os.environ.get("WEBBOX_SOURCE", Path.home() / "Downloads" / VIDEO_NAME),
+                        help="file or folder to share; defaults to the selected video in Downloads")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
     source = Publication(args.source)
