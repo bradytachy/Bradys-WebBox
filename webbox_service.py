@@ -338,6 +338,7 @@ class Manager:
                  (layout.config, layout.plist(WEBBOX_LABEL), layout.plist(CADDY_LABEL))}
         running = [label for label in (WEBBOX_LABEL, CADDY_LABEL) if loaded(label) is not None]
         switched = False
+        completed = False
         try:
             for name in RUNTIME_FILES:
                 target = app / name
@@ -382,6 +383,7 @@ class Manager:
             for label in plists:
                 self._bootstrap(label)
             data = wait_ready(layout, with_caddy=bool(executable))
+            completed = True
         except Exception:
             if switched:
                 for label in (CADDY_LABEL, WEBBOX_LABEL):
@@ -405,7 +407,11 @@ class Manager:
                     print("Previous service could not restart: " + str(error), file=sys.stderr)
             raise
         finally:
-            shutil.rmtree(staging, ignore_errors=True)
+            if backup.exists() and not completed:
+                print("The previous application was preserved at " + str(backup) +
+                      ". Restore it before removing this backup.", file=sys.stderr)
+            else:
+                shutil.rmtree(staging, ignore_errors=True)
         print("WebBox is running in the background: http://127.0.0.1:8767/")
         print("Download: " + data["name"] + " (" + str(data["size"]) + " bytes)")
         print("Source: " + str(source))

@@ -149,6 +149,26 @@ class ServiceTests(unittest.TestCase):
                          (REPOSITORY / "downloads/360p-watermark.mp4").read_bytes())
         self.assertEqual(Path(self.configuration()["source"]), selected_before)
 
+    def test_failed_restore_keeps_the_last_working_application(self):
+        self.manager.install()
+        previous_app = (self.layout.app / "webbox.py").read_bytes()
+        previous_config = self.layout.config.read_bytes()
+        replace = service.os.replace
+
+        def blocked_app_destination(source, target):
+            if Path(target) == self.layout.app:
+                raise PermissionError("Cannot restore the application destination")
+            return replace(source, target)
+
+        with patch.object(service.os, "replace", side_effect=blocked_app_destination), \
+                contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(PermissionError):
+                self.manager.install()
+        backups = list(self.layout.root.glob(".install-*/previous-app"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual((backups[0] / "webbox.py").read_bytes(), previous_app)
+        self.assertEqual(self.layout.config.read_bytes(), previous_config)
+
     def test_uninstall_removes_only_our_agents_and_preserves_downloads(self):
         original = self.source_file()
         self.manager.install()
