@@ -27,26 +27,87 @@ When GitHub’s domain check passes and the certificate is ready, enable **Enfor
 
 ## Start the Mac download server
 
-Use Python 3.9+ on the Mac. From the repository folder, run the launcher or double-click it in Finder.
+### Run in the background automatically
+
+Use Python 3.9+ on the Mac. Stop a currently running manual WebBox launcher with **Control-C** once, then run this from the repository folder or double-click **Install-WebBox-Service.command** in Finder:
+
+```sh
+./Install-WebBox-Service.command
+```
+
+The installer starts WebBox immediately and installs a macOS **LaunchAgent**. WebBox runs independently of Terminal, starts whenever you log in, and restarts automatically if its process exits. You can close the installer window after it reports a healthy download. After a reboot, log in to start the service; logging out stops it. Locking the screen keeps your login session active. [Apple’s launchd guide](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
+
+On the first installation, WebBox copies `~/Downloads/360p-watermark.mp4` into its own serving folder. If that file is absent, it uses the published video bundled with the repository. The original file is retained. This avoids relying on a background process having permission to read Downloads. The copy is a snapshot: replacing the original in Downloads does not update it automatically. [Apple’s file-access controls](https://support.apple.com/guide/mac-help/control-access-to-files-and-folders-on-mac-mchld5a35146/mac)
+
+The application is copied to `~/Library/Application Support/Bradys-WebBox/app`, so moving or removing the original checkout does not break the service. Its selected source and optional Caddy setting survive reinstalling. Logs are kept under `~/Library/Logs/Bradys-WebBox`. The installer uses your account, requires no `sudo`, and retains the existing `caffeinate -i` idle-sleep prevention while WebBox runs. Lid behavior follows your Mac’s power settings.
+
+Open `http://127.0.0.1:8767/` for the local preview. Manage the installed copy with:
+
+```sh
+"$HOME/Library/Application Support/Bradys-WebBox/app/WebBox-Service.command" status
+```
+
+Replace `status` with any action below. You can also run `./WebBox-Service.command ACTION` from the checkout.
+
+| Action | Result |
+| --- | --- |
+| `status` | Show service state and test that the selected download can actually be read. |
+| `restart` | Restart the installed WebBox service and its managed Caddy proxy, if enabled. |
+| `stop` | Unload the managed services for this login session; they start again at the next login. |
+| `start` | Load the installed services again and check WebBox. |
+| `logs` | Show recent service logs. |
+| `uninstall` | Stop the services and remove their login registration. Keep the selected files, application, logs, and Caddy data. |
+
+If the installer reports a port conflict, stop the existing manual WebBox window before retrying. It does not terminate unrelated processes. If a selected source becomes unavailable, `status` reports the problem; use `logs` to inspect it and select a readable source using the instructions below.
+
+### Start manually for one session
 
 ```sh
 ./Start-WebBox.command
 ```
 
-Open `http://127.0.0.1:8767/` for the local preview. The default live source is `~/Downloads/360p-watermark.mp4`. The launcher keeps the Mac awake during idle time while it runs. Keep the Mac powered, its lid open, and the launcher running when serving larger downloads directly.
+The manual launcher's default live source is `~/Downloads/360p-watermark.mp4`. It keeps the Mac awake during idle time and runs until you stop it with Control-C. Stop the background service before using the manual launcher on the same port.
+
+### Keep the public HTTPS proxy running
 
 To make the Mac reachable from outside the house, point a **DNS-only A record** named `download` to the router’s public IPv4 address. Forward TCP ports 80 and 443 to the Mac running Caddy. If an existing reverse proxy already owns those ports, add an HTTPS host rule there for `download.bradytachy.com` and send it to WebBox. The bundled setup runs Caddy and WebBox on the same Mac.
 
+To run both WebBox and Caddy in the background, install Caddy if needed, stop the old manual Caddy window with Control-C, and enable its dedicated LaunchAgent:
+
 ```sh
 brew install caddy
-sudo "$(command -v caddy)" run --config "$PWD/Caddyfile" --adapter caddyfile
+./Install-WebBox-Service.command --with-caddy
 ```
 
-Run Caddy in a second Terminal window. It obtains and renews the HTTPS certificate. Direct hosting requires a reachable public address and inbound ports. Update the `download` record if your public address changes. The page’s source and the download hostname are independent. [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https) · [Cloudflare DNS-only records](https://developers.cloudflare.com/dns/proxy-status/)
+From an installed copy, use:
+
+```sh
+"$HOME/Library/Application Support/Bradys-WebBox/app/WebBox-Service.command" install --with-caddy
+```
+
+The Caddy option uses this project's `Caddyfile` and its own writable data and configuration directories under WebBox’s Application Support folder. It does not replace a shared Homebrew Caddy configuration or migrate an existing instance’s certificates. Caddy obtains certificates for this installation when DNS and inbound ports are reachable, then renews them. Existing listeners on ports 80, 443, or Caddy's admin port 2019 must be stopped or managed separately before enabling this option. [Caddy service execution](https://caddyserver.com/docs/getting-started#start-stop-run) · [Caddy storage locations](https://caddyserver.com/docs/conventions#file-locations)
+
+The default installation manages the local Python server. Public downloads also require a working HTTPS proxy. The status check verifies the local service; check `https://download.bradytachy.com/status` from a phone on cellular to verify the complete public path. Direct hosting requires a reachable public address and inbound ports. Update the `download` record if your public address changes. The page’s source and the download hostname are independent. [Caddy automatic HTTPS](https://caddyserver.com/docs/automatic-https) · [Cloudflare DNS-only records](https://developers.cloudflare.com/dns/proxy-status/)
 
 ## Change the download
 
-Stop the launcher with Control-C, then pass **one file or one folder**. You can drag a Finder item into Terminal to supply its full path. An existing archive, disk image, or other regular file keeps its original filename. A folder becomes one uncompressed `.tar` containing its visible files and subdirectories. Links, hidden entries, and special files are skipped. For an iCloud source, choose **Keep Downloaded** in Finder first.
+Select **one file or one folder**. You can drag a Finder item into Terminal to supply its full path. An existing archive, disk image, or other regular file keeps its original filename. A folder becomes one uncompressed `.tar` containing its visible files and subdirectories. Links, hidden entries, and special files are skipped. For an iCloud source, choose **Keep Downloaded** in Finder first.
+
+For the background service, refresh the stored video or copy another single file into WebBox's serving folder:
+
+```sh
+"$HOME/Library/Application Support/Bradys-WebBox/app/WebBox-Service.command" install --copy-source "$HOME/Downloads/360p-watermark.mp4"
+```
+
+To share a large file or folder **in place**, omit `--copy-source`:
+
+```sh
+./Install-WebBox-Service.command "/absolute/path/to/the/item"
+```
+
+The selected location must remain available and readable to the background service. A folder in `~/Public` is one option for files you intend to share. Downloads, Desktop, Documents, iCloud Drive, and external volumes can have additional macOS privacy restrictions. The installer tests an actual read after launch and reports failures. Copying a single file with `--copy-source` avoids depending on continued access to its original location; it uses additional disk space. Folder sources are never copied automatically.
+
+For the manual launcher, stop it with Control-C and run:
 
 ```sh
 ./Start-WebBox.command "/absolute/path/to/the/item"
@@ -72,4 +133,4 @@ Use `curl -I https://download.bradytachy.com/download` to check the live source�
 python3 -m unittest discover -s tests -v
 ```
 
-The tests cover archive extraction, single-file downloads, interrupted transfers, changed sources, and the video fallback. After a push to `main`, **Check WebBox** runs the tests and compares the public HTML, CSS, JavaScript and full video over HTTPS against that revision. The same check can be run from the repository’s Actions tab. The [MIT License](LICENSE) applies to the website software.
+The tests cover archive extraction, single-file downloads, interrupted transfers, changed sources, the video fallback, and service installation failure recovery. After a push to `main`, **Check WebBox** runs the tests and compares the public HTML, CSS, JavaScript and full video over HTTPS against that revision. **Check macOS service** also runs an actual LaunchAgent installation on a clean macOS runner, checks recovery after process termination, and exercises stop/start/restart/uninstall. The checks can be run from the repository’s Actions tab. The [MIT License](LICENSE) applies to the website software.

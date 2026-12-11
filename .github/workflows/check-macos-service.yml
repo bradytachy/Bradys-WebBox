@@ -1,0 +1,37 @@
+name: Check macOS service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.py'
+      - '*.command'
+      - 'tests/**'
+      - 'scripts/smoke-macos-service.sh'
+      - '.github/workflows/check-macos-service.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  launchagent:
+    runs-on: macos-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check installer and service behavior
+        run: |
+          bash -n Install-WebBox-Service.command WebBox-Service.command scripts/smoke-macos-service.sh
+          python3 -m unittest discover -s tests -v
+          bash scripts/smoke-macos-service.sh
+      - name: Keep service diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-service-logs
+          path: ~/Library/Logs/Bradys-WebBox/
+          if-no-files-found: ignore
+          retention-days: 3
