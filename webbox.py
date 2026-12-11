@@ -8,6 +8,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import quote
 
 from archive import build_download, stamp
@@ -23,6 +24,14 @@ ASSETS = {
     "/site.js": ("site.js", "text/javascript; charset=utf-8"),
 }
 PAGE_ORIGINS = {"https://bradytachy.com", "https://bradytachy.github.io"}
+
+
+class WebBoxServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer normally resolves the bind address before listening. The
+        # loopback-only server needs no DNS, which can stall macOS restarts.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class Publication:
@@ -214,7 +223,7 @@ def main():
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     args = parser.parse_args()
     source = Publication(args.source)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with WebBoxServer(("127.0.0.1", args.port), Handler) as server:
         server.publication = source
         print(f"WebBox: http://127.0.0.1:{server.server_port}/", flush=True)
         print(f"Source: {source.path or 'none selected'}", flush=True)

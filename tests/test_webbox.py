@@ -9,9 +9,10 @@ import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from archive import build_download
-from webbox import Handler, Publication, ROOT, VIDEO_NAME, VIDEO_URL
+from webbox import Handler, Publication, ROOT, VIDEO_NAME, VIDEO_URL, WebBoxServer
 
 
 class QuietHandler(Handler):
@@ -52,6 +53,24 @@ class WebBoxTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/download")[0], 503)
         self.source = Publication(self.root / "missing")
         self.assertEqual(self.request("GET", "/status")[0], 503)
+
+    def test_loopback_server_starts_when_name_resolution_is_unavailable(self):
+        # A native macOS trace showed HTTPServer blocked in gethostbyaddr.
+        # Startup and serving a real request must work without that resolver.
+        with patch("socket.getfqdn", side_effect=AssertionError("DNS must not be used")):
+            with WebBoxServer(("127.0.0.1", 0), QuietHandler) as server:
+                server.publication = Publication(None)
+                thread = threading.Thread(target=server.handle_request)
+                thread.start()
+                connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                try:
+                    connection.request("GET", "/status", headers={"Connection": "close"})
+                    response = connection.getresponse()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(json.loads(response.read()), {"available": False})
+                finally:
+                    connection.close()
+                    thread.join(5)
 
     def test_published_video_stays_downloadable_without_a_mac_source(self):
         self.source = Publication(None)
