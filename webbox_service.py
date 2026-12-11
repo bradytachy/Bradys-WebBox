@@ -292,6 +292,9 @@ class Manager:
         launchctl("enable", domain() + "/" + label)
         if loaded(label) is None:
             launchctl("bootstrap", domain(), str(self.layout.plist(label)))
+        # Registration can succeed without starting a recently unloaded job.
+        # Without -k, kickstart leaves an already-running process undisturbed.
+        launchctl("kickstart", domain() + "/" + label)
 
     def install(self, source=None, copy_source=False, with_caddy=False):
         layout = self.layout

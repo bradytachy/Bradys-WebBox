@@ -21,6 +21,11 @@ fixture="$fixture_dir/Brady's file & video.mp4"
 printf '%s' 'WebBox launchd smoke fixture' > "$fixture"
 started=false
 cleanup() {
+    result=$?
+    if [[ "$result" != 0 ]]; then
+        /bin/launchctl print "$service_target" || true
+        /bin/bash ./WebBox-Service.command logs || true
+    fi
     if [[ "$started" == true ]]; then
         /bin/bash ./WebBox-Service.command uninstall || true
     fi
