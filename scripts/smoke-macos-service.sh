@@ -24,6 +24,15 @@ cleanup() {
     result=$?
     if [[ "$result" != 0 ]]; then
         /bin/launchctl print "$service_target" || true
+        /usr/sbin/lsof -nP -iTCP:8767 -sTCP:LISTEN || true
+        curl --noproxy '*' --max-time 3 --verbose http://127.0.0.1:8767/status || true
+        diagnostic_pid="$(/bin/launchctl print "$service_target" 2>/dev/null |
+            awk '/^[[:space:]]*pid =/ { print $3; exit }' || true)"
+        if [[ "$diagnostic_pid" =~ ^[0-9]+$ ]]; then
+            /bin/ps -p "$diagnostic_pid" -o pid,ppid,state,command || true
+            /usr/bin/sample "$diagnostic_pid" 1 1 -file "$fixture_dir/process-sample.txt" || true
+            cat "$fixture_dir/process-sample.txt" || true
+        fi
         /bin/bash ./WebBox-Service.command logs || true
     fi
     if [[ "$started" == true ]]; then
@@ -43,7 +52,7 @@ if [[ ! -f "$installed_manager" ]]; then
 fi
 
 check_download() {
-    curl --fail --silent --show-error --max-time 5 \
+    curl --noproxy '*' --fail --silent --show-error --max-time 5 \
         http://127.0.0.1:8767/download --output "$fixture_dir/received"
     cmp "$fixture" "$fixture_dir/received"
 }
