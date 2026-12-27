@@ -91,6 +91,8 @@ The default installation manages the local Python server. Public downloads also 
 
 ## Change the download
 
+Treat every selection as public. Use a dedicated staging folder, review its full contents and remove unrelated files. The installer and the download index reject whole personal folders, hidden source paths, hard-linked files and common key, credential and database names. Hidden children and symbolic links inside a collection stay excluded. Checks run again on reindex. Renamed secrets and files inside archives still need manual review. Keep the previously working selection until the new one passes validation.
+
 Select **one file or one folder**. You can drag a Finder item into Terminal to supply its full path. An existing archive, disk image, or other regular file keeps its original filename. A folder becomes one uncompressed `.tar` containing its visible files and subdirectories. Links, hidden entries, and special files are skipped. For an iCloud source, choose **Keep Downloaded** in Finder first.
 
 For the background service, refresh the stored video or copy another single file into WebBox's serving folder:

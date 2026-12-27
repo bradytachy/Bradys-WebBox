@@ -46,6 +46,42 @@ class WebBoxTests(unittest.TestCase):
                 conn.close()
                 thread.join(10)
 
+    def test_protect_private_selections_and_nested_exports(self):
+        (self.root / "public.txt").write_bytes(b"ok")
+        nested = self.root / "photos"
+        nested.mkdir()
+        for name in ("credentials.json", "server.PEM", "backup.sql.gz", "secrets.yaml",
+                     "passwords.csv", "id_ed25519", "bitwarden_export.json"):
+            with self.subTest(name=name):
+                item = nested / name
+                item.write_bytes(b"fixture")
+                with self.assertRaises(OSError):
+                    build_download(item)
+                with self.assertRaises(OSError):
+                    build_download(self.root)
+                item.unlink()
+        self.assertEqual(build_download(self.root).file_count, 1)
+        hidden = self.root / ".env"
+        hidden.write_bytes(b"fixture")
+        with self.assertRaises(OSError):
+            build_download(hidden)
+        self.assertEqual(build_download(self.root).file_count, 1)
+
+    def test_reject_bulk_selection_and_hard_links(self):
+        with patch.object(Path, "home", return_value=self.root):
+            with self.assertRaises(OSError):
+                build_download(self.root)
+        broad = self.root / "Downloads"
+        broad.mkdir()
+        data = broad / "clip.mp4"
+        data.write_bytes(b"video")
+        with self.assertRaises(OSError):
+            build_download(broad)
+        self.assertEqual(build_download(data).file_count, 1)
+        os.link(data, self.root / "second.mp4")
+        with self.assertRaises(OSError):
+            build_download(data)
+
     def test_unset_and_missing_sources(self):
         self.source = Publication(None)
         self.assertIn(('href=".' + VIDEO_URL + '" download').encode(), self.request("GET", "/")[2])

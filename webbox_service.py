@@ -255,13 +255,12 @@ def validate_source(source):
         if source.is_file():
             with source.open("rb") as stream:
                 stream.read(1)
-        elif source.is_dir():
-            with os.scandir(source) as entries:
-                next(entries, None)
-        else:
-            raise ServiceError("The selected source is not a regular file or folder: " + str(source))
+        elif not source.is_dir():
+            raise ServiceError("The selected source is not a regular file or folder.")
+        # Validate the entire publication before copying files or touching a service.
+        build_download(source)
     except OSError as error:
-        raise ServiceError("Cannot read the selected source: " + str(source) + ": " + str(error)) from error
+        raise ServiceError("Cannot publish this selection. Use a readable, dedicated public file or folder.") from error
     return source
 
 

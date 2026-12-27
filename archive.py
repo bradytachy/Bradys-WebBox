@@ -108,8 +108,51 @@ def _add_member(download, root, path, st):
         download.add_bytes(bytes(-st.st_size % BLOCK))
 
 
+# The public endpoint and the installer must make the same selection decision.
+_PRIVATE_NAMES = {
+    "authorized_keys", "known_hosts", "id_rsa", "id_ed25519", "id_dsa", "id_ecdsa",
+    "caddyfile", "credentials", "credentials.json", "secrets.json", "secrets.yaml",
+    "service.json", "config.json", "configuration.yaml", "docker-compose.yml",
+    "docker-compose.yaml", "compose.yaml", "compose.yml", "keychains", "ssh_host_keys",
+}
+_PRIVATE_SUFFIXES = (
+    ".key", ".pem", ".cer", ".crt", ".der", ".pfx", ".p12", ".jks", ".kdbx",
+    ".keychain", ".keychain-db", ".env", ".sqlite", ".sqlite3", ".db", ".bak",
+    ".dump", ".sql", ".sql.gz", ".sql.zip", ".sqlite-wal", ".db-wal", ".mobileconfig",
+)
+
+
+def _check_item(path, st):
+    name = path.name.casefold()
+    if (name.startswith(".") or name in _PRIVATE_NAMES or name.endswith(_PRIVATE_SUFFIXES)
+            or name.startswith(("credentials.", "secrets.", "vault-export", "bitwarden_export", "passwords."))
+            or (stat.S_ISREG(st.st_mode) and st.st_nlink > 1)):
+        raise OSError("Private or linked item. Stage only reviewed public files in a clean folder.")
+
+
+def _check_selection(source, st):
+    resolved = source.resolve(strict=True)
+    home = Path.home().resolve()
+    if (resolved == home or resolved in home.parents or
+            (stat.S_ISDIR(st.st_mode) and resolved.name.casefold() in {
+                "users", "home", "desktop", "documents", "downloads", "library", "volumes",
+                "pictures", "movies", "music", "applications", "system", "etc", "private",
+            })):
+        raise OSError("Select a dedicated public file or folder.")
+    for part in (source.absolute(), resolved):
+        if any(n.startswith(".") and n not in (".", "..") for n in part.parts):
+            raise OSError("Hidden paths cannot be published.")
+    # The managed copy of a selected file is the sole supported Library source.
+    shared = home / "Library" / "Application Support" / "Bradys-WebBox" / "shared"
+    if home / "Library" in resolved.parents and not (
+            shared in resolved.parents and stat.S_ISREG(st.st_mode)):
+        raise OSError("Application data cannot be published.")
+    _check_item(resolved, st)
+
+
 def build_download(source):
     root_stat = source.lstat()
+    _check_selection(source, root_stat)
     if stat.S_ISREG(root_stat.st_mode):
         download = Download(source.name)
         download.add_file(source, root_stat)
@@ -128,6 +171,7 @@ def build_download(source):
                 continue
             st = entry.stat(follow_symlinks=False)
             path = Path(entry.path)
+            _check_item(path, st)
             if stat.S_ISDIR(st.st_mode):
                 walk(path, st)
             elif stat.S_ISREG(st.st_mode):

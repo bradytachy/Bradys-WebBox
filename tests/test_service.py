@@ -63,6 +63,13 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(parsed["KeepAlive"])
         self.assertTrue(parsed["RunAtLoad"])
 
+    def test_private_selection_stops_before_install(self):
+        file = self.source_file("Downloads/credentials.json")
+        with self.assertRaises(service.ServiceError):
+            self.manager.install(source=file, copy_source=True)
+        self.assertFalse(self.layout.root.exists())
+        self.launchctl.assert_not_called()
+
     def test_default_source_is_copied_and_original_is_untouched(self):
         original = self.source_file()
         original_bytes = original.read_bytes()
